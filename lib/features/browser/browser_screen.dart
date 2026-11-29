@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/github/github_api.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_theme.dart';
+import 'file_editor_screen.dart';
 
 class BrowserScreen extends ConsumerStatefulWidget {
   const BrowserScreen({super.key});
@@ -280,6 +281,18 @@ class _BrowserScreenState extends ConsumerState<BrowserScreen> {
                                         ),
                                       )
                                     : null,
+                                secondary: IconButton(
+                                  tooltip: 'Open / edit',
+                                  icon: const Icon(Icons.edit_outlined, size: 20),
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            FileEditorScreen(path: item.path),
+                                      ),
+                                    );
+                                  },
+                                ),
                                 onChanged: (v) {
                                   setState(() {
                                     if (v == true) {

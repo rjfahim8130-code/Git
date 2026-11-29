@@ -409,6 +409,103 @@ class GitHubApi {
     return commitSha;
   }
 
+
+  /// Raw file content (text). Returns null if missing.
+  Future<({String content, String sha})?> getFileContent({
+    required String owner,
+    required String repo,
+    required String path,
+    String? ref,
+  }) async {
+    try {
+      final r = await _dio.get<Map<String, dynamic>>(
+        '/repos/$owner/$repo/contents/$path',
+        queryParameters: {
+          if (ref != null) 'ref': ref,
+        },
+      );
+      final data = r.data;
+      if (data == null) return null;
+      if (data['type'] != 'file') return null;
+      final encoding = data['encoding']?.toString();
+      final raw = data['content']?.toString() ?? '';
+      final sha = data['sha']?.toString() ?? '';
+      if (encoding == 'base64') {
+        final cleaned = raw.replaceAll('\n', '');
+        final bytes = base64Decode(cleaned);
+        return (content: utf8.decode(bytes, allowMalformed: true), sha: sha);
+      }
+      return (content: raw, sha: sha);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// Create or update a single text file via Contents API.
+  Future<void> putFileContent({
+    required String owner,
+    required String repo,
+    required String path,
+    required String content,
+    required String message,
+    String? branch,
+    String? sha,
+  }) async {
+    final body = <String, dynamic>{
+      'message': message,
+      'content': base64Encode(utf8.encode(content)),
+      if (branch != null) 'branch': branch,
+      if (sha != null && sha.isNotEmpty) 'sha': sha,
+    };
+    await _dio.put(
+      '/repos/$owner/$repo/contents/$path',
+      data: body,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> listWorkflowRuns({
+    required String owner,
+    required String repo,
+    int perPage = 20,
+  }) async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      '/repos/$owner/$repo/actions/runs',
+      queryParameters: {'per_page': perPage},
+    );
+    final runs = r.data?['workflow_runs'] as List? ?? const [];
+    return runs.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> listRunArtifacts({
+    required String owner,
+    required String repo,
+    required int runId,
+  }) async {
+    final r = await _dio.get<Map<String, dynamic>>(
+      '/repos/$owner/$repo/actions/runs/$runId/artifacts',
+    );
+    final list = r.data?['artifacts'] as List? ?? const [];
+    return list.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
+
+  /// Artifact zip bytes (requires actions scope / repo).
+  Future<List<int>> downloadArtifactZip({
+    required String owner,
+    required String repo,
+    required int artifactId,
+  }) async {
+    final r = await _dio.get<List<int>>(
+      '/repos/$owner/$repo/actions/artifacts/$artifactId/zip',
+      options: Options(
+        responseType: ResponseType.bytes,
+        followRedirects: true,
+        validateStatus: (s) => s != null && s < 400,
+      ),
+    );
+    return r.data ?? const [];
+  }
+
   static String friendlyError(Object e) {
     if (e is DioException) {
       final data = e.response?.data;

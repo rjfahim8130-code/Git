@@ -22,6 +22,7 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
   List<PushFile> _files = [];
   String? _sourceName;
   final _msgCtrl = TextEditingController(text: 'Update from mobile');
+  final _targetCtrl = TextEditingController();
   bool _stripRoot = true;
   bool _busy = false;
   String _progress = '';
@@ -30,6 +31,24 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
   void _toast(String m) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  }
+
+  String _normalizeTarget(String raw) {
+    var t = raw.trim().replaceAll('\\', '/');
+    while (t.startsWith('/')) t = t.substring(1);
+    if (t.endsWith('/')) t = t.substring(0, t.length - 1);
+    return t;
+  }
+
+  List<PushFile> _withTargetPrefix(List<PushFile> files) {
+    final prefix = _normalizeTarget(_targetCtrl.text);
+    if (prefix.isEmpty) return files;
+    return files
+        .map((f) => PushFile(
+              path: '$prefix/${f.path}'.replaceAll('//', '/'),
+              bytes: f.bytes,
+            ))
+        .toList();
   }
 
   Future<void> _pickZip() async {
@@ -54,9 +73,6 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
         _files = result.files;
         _sourceName = f.name;
       });
-      if (result.skippedJunk > 0) {
-        _toast('Skipped ${result.skippedJunk} junk files');
-      }
     } catch (e) {
       _toast('$e');
     }
@@ -71,7 +87,13 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     final list = <PushFile>[];
     for (final f in res.files) {
       if (f.bytes == null || f.name.isEmpty) continue;
-      list.add(PushFile(path: f.name, bytes: Uint8List.fromList(f.bytes!)));
+      // Prefer relative path if picker provides path under a folder
+      var rel = f.name;
+      if (f.path != null && f.path!.contains('/')) {
+        // keep basename only for multi file from gallery; user sets target folder
+        rel = p.basename(f.path!);
+      }
+      list.add(PushFile(path: rel, bytes: Uint8List.fromList(f.bytes!)));
     }
     if (list.isEmpty) {
       _toast('No readable files');
@@ -88,31 +110,159 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     if (dirPath == null) return;
     final root = Directory(dirPath);
     if (!await root.exists()) {
-      _toast('Folder not found');
+      _toast('Folder not found / no permission');
       return;
     }
     final list = <PushFile>[];
+    final rootName = p.basename(dirPath);
     await for (final entity in root.list(recursive: true, followLinks: false)) {
       if (entity is! File) continue;
-      final rel = p.relative(entity.path, from: dirPath).replaceAll('\\', '/');
+      var rel = p.relative(entity.path, from: dirPath).replaceAll('\\', '/');
       if (rel.contains('..')) continue;
-      final name = p.basename(rel).toLowerCase();
-      if (name == '.ds_store' || name == 'thumbs.db') continue;
+      final base = p.basename(rel).toLowerCase();
+      if (base == '.ds_store' || base == 'thumbs.db') continue;
       if (rel.contains('__MACOSX/')) continue;
       try {
         final bytes = await entity.readAsBytes();
-        list.add(PushFile(path: rel, bytes: Uint8List.fromList(bytes)));
+        // Keep folder name as top segment (e.g. lib/...)
+        final path = '$rootName/$rel'.replaceAll('//', '/');
+        list.add(PushFile(path: path, bytes: Uint8List.fromList(bytes)));
       } catch (_) {}
     }
     list.sort((a, b) => a.path.compareTo(b.path));
     if (list.isEmpty) {
-      _toast('Folder is empty');
+      _toast(
+        'Folder empty or blocked. Android may limit folder access — try ZIP instead.',
+      );
       return;
     }
     setState(() {
       _files = list;
-      _sourceName = p.basename(dirPath);
+      _sourceName = 'Folder: $rootName (${list.length} files)';
     });
+  }
+
+  Future<void> _pickRepo() async {
+    final api = ref.read(apiProvider);
+    if (api == null) {
+      _toast('Add a GitHub account first');
+      return;
+    }
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    try {
+      final repos = await api.listRepos();
+      if (!mounted) return;
+      Navigator.pop(context);
+      final selected = await showModalBottomSheet<GhRepo>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: AppColors.surfaceDark,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        ),
+        builder: (ctx) {
+          var q = '';
+          return StatefulBuilder(
+            builder: (ctx, setM) {
+              final filtered = q.isEmpty
+                  ? repos
+                  : repos
+                      .where((r) =>
+                          r.fullName.toLowerCase().contains(q.toLowerCase()))
+                      .toList();
+              return SizedBox(
+                height: MediaQuery.of(ctx).size.height * 0.75,
+                child: Column(
+                  children: [
+                    const SizedBox(height: 10),
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.borderDark,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Text('Select repository',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 16)),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: TextField(
+                        decoration: const InputDecoration(
+                          hintText: 'Search…',
+                          prefixIcon: Icon(Icons.search),
+                        ),
+                        onChanged: (v) => setM(() => q = v),
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) {
+                          final r = filtered[i];
+                          return ListTile(
+                            leading: Icon(
+                              r.private ? Icons.lock_outline : Icons.public,
+                              size: 18,
+                              color: AppColors.textSecondary,
+                            ),
+                            title: Text(r.fullName,
+                                style: const TextStyle(fontSize: 14)),
+                            onTap: () => Navigator.pop(ctx, r),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+      );
+      if (selected == null) return;
+      // load branches
+      final branches =
+          await api.listBranches(selected.owner, selected.name);
+      final branch = branches.contains(selected.defaultBranch)
+          ? selected.defaultBranch
+          : (branches.isNotEmpty ? branches.first : 'main');
+      await ref.read(sessionTargetProvider.notifier).set(
+            owner: selected.owner,
+            repo: selected.name,
+            branch: branch,
+          );
+      if (branches.length > 1 && mounted) {
+        final b = await showDialog<String>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: const Text('Branch'),
+            children: branches
+                .map((x) => SimpleDialogOption(
+                      onPressed: () => Navigator.pop(ctx, x),
+                      child: Text(x),
+                    ))
+                .toList(),
+          ),
+        );
+        if (b != null) {
+          await ref.read(sessionTargetProvider.notifier).setBranch(b);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.of(context).pop();
+        _toast(GitHubApi.friendlyError(e));
+      }
+    }
   }
 
   Future<void> _push() async {
@@ -123,13 +273,14 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
       return;
     }
     if (target == null) {
-      _toast('Select a repository first');
+      _toast('Select a repository');
       return;
     }
     if (_files.isEmpty) {
       _toast('Pick ZIP, files, or folder first');
       return;
     }
+    final toPush = _withTargetPrefix(_files);
     final msg =
         _msgCtrl.text.trim().isEmpty ? 'Update from mobile' : _msgCtrl.text.trim();
 
@@ -145,22 +296,21 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
         repo: target.repo,
         branch: target.branch,
         message: msg,
-        files: _files,
+        files: toPush,
         onProgress: (s) {
           if (!mounted) return;
           setState(() {
             _progress = s;
             final m = RegExp(r'blob (\d+)/(\d+)').firstMatch(s);
             if (m != null) {
-              final a = int.parse(m.group(1)!);
-              final b = int.parse(m.group(2)!);
-              _progressValue = a / b;
+              _progressValue =
+                  int.parse(m.group(1)!) / int.parse(m.group(2)!);
             }
           });
         },
       );
       if (!mounted) return;
-      _toast('Pushed · ${sha.substring(0, 7)} · ${_files.length} files');
+      _toast('Pushed · ${sha.substring(0, 7)} · ${toPush.length} files');
       setState(() {
         _files = [];
         _sourceName = null;
@@ -177,19 +327,76 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
   @override
   void dispose() {
     _msgCtrl.dispose();
+    _targetCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final target = ref.watch(sessionTargetProvider);
+    final account = ref.watch(activeAccountProvider);
+
+    final preview = _withTargetPrefix(_files);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Push')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _TargetBanner(target: target),
+          // Account + repo switcher
+          Material(
+            color: AppColors.cardDark,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: _busy ? null : _pickRepo,
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.borderDark),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.cloud_done, color: AppColors.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            account?.login ?? account?.label ?? 'No account',
+                            style: const TextStyle(
+                                fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            target == null
+                                ? 'Tap to select repository'
+                                : '${target.fullName} · ${target.branch}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.expand_more, color: AppColors.textSecondary),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _targetCtrl,
+            enabled: !_busy,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Target folder in repo (optional)',
+              hintText: 'e.g. lib  or  lib/features/home',
+              prefixIcon: Icon(Icons.folder_special_outlined),
+              helperText: 'Single files go here. Folder/ZIP already have paths.',
+            ),
+          ),
           const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(20),
@@ -205,14 +412,17 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
                 const SizedBox(height: 12),
                 Text(
                   _sourceName ?? 'Nothing selected',
+                  textAlign: TextAlign.center,
                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   _files.isEmpty
-                      ? 'ZIP · multiple files · whole folder'
-                      : '${_files.length} files ready',
-                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                      ? 'ZIP keeps structure · Folder keeps structure · Files use target path'
+                      : '${preview.length} files ready',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: AppColors.textSecondary, fontSize: 12),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -228,7 +438,8 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _busy ? null : _pickFiles,
-                        icon: const Icon(Icons.insert_drive_file_outlined, size: 18),
+                        icon: const Icon(Icons.insert_drive_file_outlined,
+                            size: 18),
                         label: const Text('Files'),
                       ),
                     ),
@@ -244,22 +455,14 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Strip root folder (ZIP)', style: TextStyle(fontSize: 14)),
-                  subtitle: const Text(
-                    'If ZIP has one top folder, remove it',
-                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                  ),
+                  title: const Text('Strip ZIP root folder',
+                      style: TextStyle(fontSize: 14)),
                   value: _stripRoot,
                   activeColor: AppColors.primary,
                   onChanged: _busy
                       ? null
                       : (v) => setState(() {
                             _stripRoot = v;
-                            if (_sourceName != null &&
-                                (_sourceName!.toLowerCase().endsWith('.zip'))) {
-                              _files = [];
-                              _sourceName = null;
-                            }
                           }),
                 ),
               ],
@@ -283,7 +486,8 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
             ),
             const SizedBox(height: 8),
             Text(_progress,
-                style: const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
+                style:
+                    const TextStyle(color: AppColors.textSecondary, fontSize: 13)),
             const SizedBox(height: 12),
           ],
           ElevatedButton.icon(
@@ -291,87 +495,25 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
             icon: const Icon(Icons.cloud_upload),
             label: Text(_busy ? 'Pushing…' : 'Commit & Push'),
           ),
-          if (_files.isNotEmpty) ...[
+          if (preview.isNotEmpty) ...[
             const SizedBox(height: 20),
-            const Text('Files in commit', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('Paths in commit',
+                style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            ..._files.take(100).map(
+            ...preview.take(80).map(
                   (f) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.insert_drive_file_outlined,
-                            size: 16, color: AppColors.textSecondary),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            f.path,
-                            style: const TextStyle(
-                                fontSize: 12, color: AppColors.textSecondary),
-                          ),
-                        ),
-                        Text(
-                          _fmtSize(f.bytes.length),
-                          style: const TextStyle(
-                              fontSize: 11, color: AppColors.textSecondary),
-                        ),
-                      ],
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text(
+                      f.path,
+                      style: const TextStyle(
+                          fontSize: 12, color: AppColors.textSecondary),
                     ),
                   ),
                 ),
-            if (_files.length > 100)
-              Text('+ ${_files.length - 100} more…',
+            if (preview.length > 80)
+              Text('+ ${preview.length - 80} more…',
                   style: const TextStyle(color: AppColors.textSecondary)),
           ],
-        ],
-      ),
-    );
-  }
-
-  String _fmtSize(int n) {
-    if (n < 1024) return '${n}B';
-    if (n < 1024 * 1024) return '${(n / 1024).toStringAsFixed(1)}KB';
-    return '${(n / (1024 * 1024)).toStringAsFixed(1)}MB';
-  }
-}
-
-class _TargetBanner extends StatelessWidget {
-  final SessionTarget? target;
-  const _TargetBanner({required this.target});
-
-  @override
-  Widget build(BuildContext context) {
-    if (target == null) {
-      return Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.warning.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
-        ),
-        child: const Text(
-          'Select a repository on the Repos tab first.',
-          style: TextStyle(color: AppColors.warning),
-        ),
-      );
-    }
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.cloud_done, color: AppColors.primary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              '${target!.fullName}  ·  ${target!.branch}',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
         ],
       ),
     );
