@@ -48,9 +48,10 @@ class _ExplorerScreenState extends ConsumerState<ExplorerScreen> {
 
   List<GhTreeItem> get _visible {
     final prefix = _folder.isEmpty ? '' : '$_folder/';
-    final depth = _folder.isEmpty ? 0 : _folder.split('/').length;
     var list = _items.where((it) {
-      if (_folder.isEmpty) return !it.path.contains('/');
+      if (_folder.isEmpty) {
+        return !it.path.contains('/');
+      }
       if (!it.path.startsWith(prefix)) return false;
       final rest = it.path.substring(prefix.length);
       return !rest.contains('/');

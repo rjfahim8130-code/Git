@@ -3,13 +3,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/github/models.dart';
-import '../../core/providers/account_providers.dart';
 import '../../core/providers/session_provider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/path_utils.dart';
 import '../../core/utils/zip_import.dart';
 import '../../core/widgets/empty_state.dart';
-import 'data/upload_repository.dart';
 import 'providers/upload_providers.dart';
 
 class UploadScreen extends ConsumerStatefulWidget {

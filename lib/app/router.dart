@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../core/theme/app_colors.dart';
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/repositories/repositories_screen.dart';
 import '../features/upload/upload_screen.dart';

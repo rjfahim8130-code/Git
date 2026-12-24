@@ -174,16 +174,24 @@ class GitHubApi {
   }
 
   Future<List<GhCommitSummary>> listCommits(
-    String o, String r, {int perPage = 30, int page = 1, String? sha},
-  ) async {
+    String o,
+    String r, {
+    int perPage = 30,
+    int page = 1,
+    String? sha,
+  }) async {
     final res = await _g.dio.get<List<dynamic>>(
       Ep.commits(o, r),
       queryParameters: {
-        'per_page': perPage, 'page': page, if (sha != null) 'sha': sha,
+        'per_page': perPage,
+        'page': page,
+        if (sha != null) 'sha': sha,
       },
     );
     final list = res.data ?? const [];
-    return list.map((e) => GhCommitSummary.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    return list
+        .map((e) => GhCommitSummary.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
   }
 
   Future<Map<String, dynamic>> getRateLimit() async {

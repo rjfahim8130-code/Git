@@ -2,7 +2,7 @@ class PathUtils {
   PathUtils._();
 
   static String normalize(String raw) {
-    var p = raw.trim().replaceAll('\\', '/');
+    final p = raw.trim().replaceAll('\\', '/');
     if (p.startsWith('/')) throw FormatException('Leading slash not allowed: $raw');
     if (RegExp(r'^[A-Za-z]:').hasMatch(p)) throw FormatException('Absolute drive path not allowed: $raw');
     final segs = p.split('/').where((s) => s.isNotEmpty).toList();
