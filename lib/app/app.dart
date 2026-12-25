@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -41,7 +42,8 @@ class _GitoAppState extends ConsumerState<GitoApp>
   @override
   Widget build(BuildContext context) {
     final themeMode = ref.watch(themeModeProvider);
-    final language = ref.watch(appLanguageProvider);
+    // Watch language so MaterialApp rebuilds when user changes it.
+    ref.watch(appLanguageProvider);
     final deviceLocale = WidgetsBinding.instance.platformDispatcher.locale;
     final locale = ref.read(appLanguageProvider.notifier).resolve(deviceLocale);
 

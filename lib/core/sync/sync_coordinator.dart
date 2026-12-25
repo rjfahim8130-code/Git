@@ -33,10 +33,10 @@ class SyncCoordinator extends StateNotifier<SyncState> {
     state = state.copyWith(status: SyncStatus.syncing, message: 'Refreshing GitHub data');
     try {
       // Fetch independent, low-cost account-level data in parallel.
-      final results = await Future.wait([
-        api.getUser(),
-        api.listRepos(),
-        api.getRateLimit(),
+      final results = await Future.wait<dynamic>([
+        api.getUser() as Future<dynamic>,
+        api.listRepos() as Future<dynamic>,
+        api.getRateLimit() as Future<dynamic>,
       ]);
       final user = Map<String, dynamic>.from(results[0] as Map);
       final repos = List<GhRepo>.from(results[1] as List<GhRepo>);

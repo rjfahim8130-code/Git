@@ -18,9 +18,8 @@ class TokenGuard {
   );
 
   // Covers common URL/query and JSON-style token fields in diagnostic text.
-  // Deliberately does not parse or mutate URLs used by the API client.
   static final _tokenFieldRe = RegExp(
-    r'((?:access_token|refresh_token|token|client_secret)\s*[=:]\s*[\"\']?)([^&\s,\"\']+)',
+    r'((?:access_token|refresh_token|token|client_secret)\s*[=:]\s*)([^\s,&]+)',
     caseSensitive: false,
   );
 

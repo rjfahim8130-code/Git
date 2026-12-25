@@ -60,7 +60,7 @@ class _ExploreShellState extends State<_ExploreShell> with SingleTickerProviderS
     return Scaffold(
       appBar: AppBar(
         title: Text(context.strings.navExplore),
-        bottom: TabBar(controller: _tabs, tabs: const [
+        bottom: TabBar(controller: _tabs, tabs: [
           Tab(text: context.strings.files), Tab(text: context.strings.more),
         ]),
         actions: [

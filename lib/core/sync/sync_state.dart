@@ -1,5 +1,3 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 enum SyncStatus { idle, syncing, success, offline, error }
 
 class SyncState {

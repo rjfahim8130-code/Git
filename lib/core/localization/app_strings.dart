@@ -45,6 +45,10 @@ class AppStrings {
   String get light => isBn ? 'লাইট' : 'Light';
   String get system => isBn ? 'সিস্টেম' : 'System';
 
+  String get systemDefault => isBn ? 'সিস্টেম ডিফল্ট' : 'System default';
+  String get bengali => isBn ? 'বাংলা' : 'Bengali';
+  String get english => isBn ? 'ইংরেজি' : 'English';
+
   // Navigation
   String get navHome => isBn ? 'হোম' : 'Home';
   String get navRepos => isBn ? 'রিপো' : 'Repos';
