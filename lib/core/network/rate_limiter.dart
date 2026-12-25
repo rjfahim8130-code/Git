@@ -32,7 +32,7 @@ class RateLimiter {
 
   bool canAfford(int callsNeeded, {int margin = 5}) {
     if (remaining == null) return true;
-    return remaining! > (callsNeeded + margin);
+    return remaining! >= (callsNeeded + margin);
   }
 
   int? _intHeader(Map<String, dynamic> h, String key) {
