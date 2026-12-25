@@ -38,3 +38,9 @@ Complete rebuild of Gito as a no-backend, direct-API mobile GitHub toolkit.
 ## v1.0.0 (original)
 
 Initial prototype: multi-account PAT, ZIP push, browse & delete, editor, actions.
+
+## 2.1.0
+- Added lifecycle-aware Smart Sync foundation.
+- Added account-level profile, repository and rate-limit refresh.
+- Persisted synchronized repository metadata and rate-limit snapshots in SQLite.
+- Added TTL-aware local JSON cache helper.

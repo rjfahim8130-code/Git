@@ -1,95 +1,75 @@
-# Gito
+# Gito — GitHub Developer Toolkit (Final)
 
-A mobile-first GitHub client for Android. **No backend.** Every action goes
-directly from your device to the GitHub REST API using your Personal Access
-Token. All data is stored locally on the device.
+Mobile-first GitHub client for Android. **No backend.** Device talks directly to the GitHub REST API using your Personal Access Token. All data is local (Secure Storage + SQLite + files).
 
-**Version:** 2.0.0
+**Version:** 2.1.0 (Phase 1 + 2 + 3 merged)
 
-## Features
+## What is included
 
-- **Repositories** — browse, search, favorites, create, rename, delete
-- **Branches** — list, switch, create, delete (protected guard)
-- **Push** — ZIP / files / folder upload, pre-push review, dedupe, concurrent upload, single commit
-- **Explorer** — file tree, search, bulk delete, editor with draft auto-save, Markdown preview
-- **Commits** — history, details, diff viewer
-- **Pull Requests** — list, details, create, review, comment, merge
-- **Issues** — list, create, edit, close, comments, labels
-- **Tags & Releases** — list and create
-- **Compare** — diff two refs
-- **Build Center** — workflow runs, jobs, steps, cancel, re-run, dispatch, logs, artifacts
-- **Security** — tokens in Secure Storage only; redaction; safe metadata export
-
-## Requirements
-
-- Flutter 3.29.x
-- Android SDK + NDK 27.0.12077973
+| Layer | Status |
+|-------|--------|
+| GitHub API (repos, branches, push, explorer, editor, commits, PR, issues, tags, releases, compare, Actions) | ✅ |
+| Smart Sync (app start, resume, tab change, 45s throttle, profile/repos/rate-limit) | ✅ |
+| Localization foundation (BN / EN / System) + Settings + Help Center | ✅ |
+| Expanded BN/EN strings for navigation & common UI | ✅ |
+| Cache policy (account-scoped keys, TTL, no cache for writes) | ✅ |
+| TokenGuard (redact tokens from logs/exports) | ✅ |
+| Local SQLite cache (12 tables) + Secure Storage for tokens | ✅ |
+| Unit tests (localization, cache policy, token guard, rate limiter, widget) | ✅ |
+| CI workflow (analyze + test + release APK) | ✅ |
 
 ## Build
 
 ```bash
 flutter pub get
-dart run flutter_launcher_icons
+dart run flutter_launcher_icons   # needs assets/icon/gito_icon.png
 flutter analyze --no-fatal-infos
 flutter test
 flutter build apk --release
 ```
 
-APK output: `build/app/outputs/flutter-apk/app-release.apk`
+## Token scopes
 
-## GitHub Token
+| Feature | Classic PAT | Fine-grained |
+|---------|-------------|--------------|
+| Repos / contents / branches | `repo` | Contents R/W, Metadata R |
+| Actions | `workflow` | Actions R |
+| Delete repository | `delete_repo` | Administration R/W |
+| Issues / PRs | `repo` | Issues R/W, PRs R/W |
 
-Create a Personal Access Token with the scopes your features need:
+## Architecture
 
-| Feature | Classic PAT | Fine-grained PAT |
-|---------|-------------|------------------|
-| Repos, contents, branches | `repo` | Contents: R/W, Metadata: R |
-| Actions | `workflow` | Actions: R |
-| Delete repository | `delete_repo` | Administration: R/W |
-| Issues / PRs | `repo` | Issues: R/W, Pull requests: R/W |
+Local-first + cloud-freshness:
 
-Add it in the app: Settings → Manage Accounts → Add Account.
+1. App opens → load SQLite / prefs / secure tokens  
+2. Automatic initial sync (profile, repos, rate limit)  
+3. Screen entry / tab change → light sync with 45s throttle  
+4. Cache-first UI where available; force refresh on pull-to-refresh  
+5. Offline reads use cached data; **writes always need network**
 
-## Storage
+## Language
 
-- Secure Storage — tokens
-- SQLite — repos, branches, tree, files, commits, uploads, downloads, activity, drafts
-- SharedPreferences — settings, favorites, last session
-- Documents — workflow logs
-- Downloads — artifacts (APK etc.)
+Settings → Appearance & language → System / বাংলা / English.
+
+Help Center and Settings are fully localized. Navigation and common labels use `AppStrings`. Remaining feature screens still contain some hard-coded English and will continue to migrate to `context.strings.*`.
+
+## Merge history
+
+This package already merges:
+
+1. **Phase 1 Foundation** — full app + SyncCoordinator  
+2. **Phase 2 Overlay** — localization + Help Center + Settings  
+3. **Phase 3 Overlay** — CachePolicy + TokenGuard + tests  
+
+No extra overlay steps are required.
 
 ## Limits
 
-- No offline writes — push/delete/edit require network.
-- Background upload — session-bound; keep the app open during push.
-- Max ZIP — 50 MB compressed, 150 MB uncompressed, 5,000 entries, 20 MB per file.
-- Contents API — 1 MB per file in the editor.
-- Compare API — 300 files max.
-- Artifact/log — expires per GitHub retention.
-
-## Testing
-
-```bash
-# Unit + widget tests
-flutter test
-
-# Live integration (read-only, real GitHub)
-GITO_LIVE_TOKEN=ghp_xxx \
-GITO_LIVE_REPO=owner/repo \
-flutter test test/integration/github_live_test.dart
-```
-
-## Security
-
-- Tokens never leave the device.
-- No telemetry, analytics, or crash reports.
-- No export includes tokens (see SecureExport).
-
-## Documentation
-
-- `docs/ARCHITECTURE.md` — layers, storage, cache, rate limits
-- `docs/API_USAGE.md` — endpoints, scopes, rate budget
-- `CHANGELOG.md` — version history
+- Contents API ~1 MB per file in editor  
+- Compare API ≤ 300 files  
+- ZIP upload: 50 MB compressed / 150 MB uncompressed / 5,000 entries  
+- Background push is session-bound (keep app open)  
+- No GitHub webhooks → no instant remote push notifications  
 
 ## License
 

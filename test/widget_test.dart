@@ -9,7 +9,6 @@ void main() {
         child: GitoApp(),
       ),
     );
-    // Allow first frame; bootstrap/DB may not be fully ready in unit test.
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(GitoApp), findsOneWidget);
   });

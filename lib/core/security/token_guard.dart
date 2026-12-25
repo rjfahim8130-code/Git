@@ -17,11 +17,22 @@ class TokenGuard {
     caseSensitive: false,
   );
 
+  // Covers common URL/query and JSON-style token fields in diagnostic text.
+  // Deliberately does not parse or mutate URLs used by the API client.
+  static final _tokenFieldRe = RegExp(
+    r'((?:access_token|refresh_token|token|client_secret)\s*[=:]\s*[\"\']?)([^&\s,\"\']+)',
+    caseSensitive: false,
+  );
+
   static String redact(String input) {
     var out = input;
     out = out.replaceAllMapped(_ghTokenRe, (_) => 'ghp_***REDACTED***');
     out = out.replaceAllMapped(_bearerRe, (m) => '${m.group(1)}***REDACTED***');
     out = out.replaceAllMapped(_basicRe, (m) => '${m.group(1)}***REDACTED***');
+    out = out.replaceAllMapped(
+      _tokenFieldRe,
+      (m) => '${m.group(1)}***REDACTED***',
+    );
     return out;
   }
 
@@ -38,6 +49,7 @@ class TokenGuard {
   static bool looksSafeForExport(String s) {
     return !_ghTokenRe.hasMatch(s) &&
         !_bearerRe.hasMatch(s) &&
-        !_basicRe.hasMatch(s);
+        !_basicRe.hasMatch(s) &&
+        !_tokenFieldRe.hasMatch(s);
   }
 }

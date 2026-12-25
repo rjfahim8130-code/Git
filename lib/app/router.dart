@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/localization/app_strings.dart';
 import '../features/dashboard/dashboard_screen.dart';
+import '../core/sync/sync_coordinator.dart';
 import '../features/repositories/repositories_screen.dart';
 import '../features/upload/upload_screen.dart';
 import '../features/explorer/explorer_screen.dart';
@@ -30,13 +32,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       body: IndexedStack(index: _index, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: 'Repos'),
-          NavigationDestination(icon: Icon(Icons.upload_outlined), selectedIcon: Icon(Icons.upload), label: 'Push'),
-          NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'Explore'),
-          NavigationDestination(icon: Icon(Icons.play_circle_outline), selectedIcon: Icon(Icons.play_circle), label: 'Builds'),
+        onDestinationSelected: (i) { setState(() => _index = i); ref.read(syncCoordinatorProvider.notifier).syncNow(); },
+        destinations: [
+          NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: context.strings.navHome),
+          NavigationDestination(icon: const Icon(Icons.folder_outlined), selectedIcon: const Icon(Icons.folder), label: context.strings.navRepos),
+          NavigationDestination(icon: const Icon(Icons.upload_outlined), selectedIcon: const Icon(Icons.upload), label: context.strings.navPush),
+          NavigationDestination(icon: const Icon(Icons.explore_outlined), selectedIcon: const Icon(Icons.explore), label: context.strings.navExplore),
+          NavigationDestination(icon: const Icon(Icons.play_circle_outline), selectedIcon: const Icon(Icons.play_circle), label: context.strings.navBuilds),
         ],
       ),
     );
@@ -57,9 +59,9 @@ class _ExploreShellState extends State<_ExploreShell> with SingleTickerProviderS
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Explore'),
+        title: Text(context.strings.navExplore),
         bottom: TabBar(controller: _tabs, tabs: const [
-          Tab(text: 'Files'), Tab(text: 'More'),
+          Tab(text: context.strings.files), Tab(text: context.strings.more),
         ]),
         actions: [
           IconButton(icon: const Icon(Icons.settings_outlined),
